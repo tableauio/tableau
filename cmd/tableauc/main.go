@@ -205,7 +205,7 @@ func formatError(mode string, err error) error {
 
 func loadConfig(path string) (*options.Options, error) {
 	if path == "" {
-		return options.NewDefault(), nil
+		return options.ParseOptions(), nil
 	}
 	config := &options.Options{}
 	d, err := os.ReadFile(path)

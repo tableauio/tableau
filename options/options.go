@@ -100,8 +100,6 @@ type HeaderOption struct {
 	//
 	// Default: "255.255.255".
 	VersionPattern string `yaml:"versionPattern"`
-
-	fromDefaults bool
 }
 
 // ErrorLimitOption is the error collection limit configuration shared by protogen and confgen.
@@ -135,7 +133,7 @@ type ProtoOption struct {
 // Input options for generating proto files.
 type ProtoInputOption struct {
 	// Header sets the worksheet defaults written to the shared proto defaults file.
-	// A nil header or the untouched header from NewDefault uses the built-in defaults.
+	// A nil header uses the built-in defaults.
 	Header *HeaderOption `yaml:"header,omitempty"`
 
 	// The proto paths are used to search for dependencies that are referenced in import
@@ -202,15 +200,6 @@ type ProtoInputOption struct {
 	//
 	// Default: "".
 	MessagerPattern string `yaml:"messagerPattern"`
-}
-
-// ExplicitHeader returns the header supplied or customized by the caller.
-func (o *ProtoInputOption) ExplicitHeader() *HeaderOption {
-	header := o.Header
-	if header != nil && header.fromDefaults && *header == *NewDefault().Proto.Input.Header {
-		return nil
-	}
-	return header
 }
 
 // Output options for generating proto files.
@@ -497,13 +486,12 @@ func NewDefault() *Options {
 		Proto: &ProtoOption{
 			Input: &ProtoInputOption{
 				Header: &HeaderOption{
-					NameRow:      DefaultNameRow,
-					TypeRow:      DefaultTypeRow,
-					NoteRow:      DefaultNoteRow,
-					DataRow:      DefaultDataRow,
-					Sep:          DefaultSep,
-					Subsep:       DefaultSubsep,
-					fromDefaults: true,
+					NameRow: DefaultNameRow,
+					TypeRow: DefaultTypeRow,
+					NoteRow: DefaultNoteRow,
+					DataRow: DefaultDataRow,
+					Sep:     DefaultSep,
+					Subsep:  DefaultSubsep,
 				},
 				ProtoPaths: []string{"."},
 			},
@@ -522,12 +510,20 @@ func NewDefault() *Options {
 	}
 }
 
-// ParseOptions parses functional options and merge them to default Options.
+// ParseOptions merges functional options with the defaults and omits an
+// untouched default header.
 func ParseOptions(setters ...Option) *Options {
-	// Default Options
 	opts := NewDefault()
+	header := opts.Proto.Input.Header
+	defaultHeader := *header
 	for _, setter := range setters {
 		setter(opts)
+	}
+	// Setters can edit the initialized header in place. Keep it only when
+	// a setter changes it or supplies a replacement.
+	if opts.Proto != nil && opts.Proto.Input != nil &&
+		opts.Proto.Input.Header == header && *header == defaultHeader {
+		opts.Proto.Input.Header = nil
 	}
 	return opts
 }
