@@ -314,7 +314,7 @@ type sheetParser struct {
 	ctx            context.Context
 	bookOpts       *tableaupb.WorkbookOptions
 	sheetOpts      *tableaupb.WorksheetOptions
-	config         *tableaupb.ConfgenOptions
+	confgenOpts    *tableaupb.ConfgenOptions
 	extInfo        *SheetParserExtInfo
 	sheetCollector *xerrors.Collector // sheet-level collector
 
@@ -421,8 +421,8 @@ func (p *sheetParser) GetSep() string {
 	if sep := p.bookOpts.GetSep(); sep != "" {
 		return sep
 	}
-	// shared config
-	if sep := p.config.GetSep(); sep != "" {
+	// global options
+	if sep := p.confgenOpts.GetSep(); sep != "" {
 		return sep
 	}
 	// default
@@ -439,8 +439,8 @@ func (p *sheetParser) GetSubsep() string {
 	if subsep := p.bookOpts.GetSubsep(); subsep != "" {
 		return subsep
 	}
-	// shared config
-	if subsep := p.config.GetSubsep(); subsep != "" {
+	// global options
+	if subsep := p.confgenOpts.GetSubsep(); subsep != "" {
 		return subsep
 	}
 	// default
@@ -457,8 +457,8 @@ func (p *sheetParser) GetVersionPattern() string {
 	if pattern := p.bookOpts.GetVersionPattern(); pattern != "" {
 		return pattern
 	}
-	// shared config
-	if pattern := p.config.GetVersionPattern(); pattern != "" {
+	// global options
+	if pattern := p.confgenOpts.GetVersionPattern(); pattern != "" {
 		return pattern
 	}
 	// default
@@ -486,8 +486,8 @@ func (p *sheetParser) IsFieldOptional(field *Field) bool {
 }
 
 func (p *sheetParser) Parse(protomsg proto.Message, sheet *book.Sheet) (err error) {
-	if config := xproto.GetConfgenOptions(protomsg.ProtoReflect().Descriptor().ParentFile()); config != p.config {
-		p.config = config
+	if confgenOpts := xproto.GetConfgenOptions(protomsg.ProtoReflect().Descriptor().ParentFile()); confgenOpts != p.confgenOpts {
+		p.confgenOpts = confgenOpts
 		// Cached field options include the separators resolved for this schema.
 		clear(p.fields)
 	}
