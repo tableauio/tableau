@@ -26,21 +26,15 @@ func TestProfilingExcludedFromYAML(t *testing.T) {
 	}
 }
 
-func TestHeaderExplicitness(t *testing.T) {
-	header := NewDefault().Proto.Input.Header
-	if header.IsExplicit() {
-		t.Fatal("the initialized header should be implicit")
-	}
-	header.DataRow = DefaultDataRow + 1
-	if !header.IsExplicit() {
-		t.Fatal("a customized header should be explicit")
-	}
-
+func TestHeaderPresence(t *testing.T) {
 	opts := NewDefault()
+	if opts.Proto.Input.Header != nil {
+		t.Fatal("default options should omit the header")
+	}
 	if err := yaml.Unmarshal([]byte("proto: {input: {header: {}}}"), opts); err != nil {
 		t.Fatal(err)
 	}
-	if !opts.Proto.Input.Header.IsExplicit() {
-		t.Fatal("an empty YAML header should be explicit even when merged over defaults")
+	if opts.Proto.Input.Header == nil {
+		t.Fatal("an empty YAML header should be present")
 	}
 }

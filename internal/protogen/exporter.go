@@ -193,7 +193,7 @@ func (gen *Generator) stageConfig() error {
 	gen.configImport = ""
 	gen.headerDefaults = nil
 	header := gen.InputOpt.Header
-	if !header.IsExplicit() {
+	if header == nil {
 		// Selected generation leaves the existing defaults available to
 		// previously generated workbooks that still import them.
 		return nil
