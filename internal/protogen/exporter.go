@@ -191,6 +191,7 @@ func protoHeaderImports(fileOptions map[string]string) *treeset.Set {
 
 func (gen *Generator) stageConfig() error {
 	gen.configImport = ""
+	gen.headerDefaults = nil
 	header := gen.InputOpt.Header
 	if !header.IsExplicit() {
 		// Selected generation leaves the existing defaults available to
@@ -239,6 +240,7 @@ func (gen *Generator) stageConfig() error {
 		return err
 	}
 	gen.configImport = filename
+	gen.headerDefaults = config
 	return nil
 }
 

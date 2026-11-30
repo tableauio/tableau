@@ -42,7 +42,7 @@ func (p *tableParser) Parse(protomsg proto.Message, sheet *book.Sheet) error {
 
 func (p *tableParser) parse(protomsg proto.Message, table book.Tabler) error {
 	msg := protomsg.ProtoReflect()
-	header := tableparser.NewHeaderFromConfig(p.sheetOpts, p.bookOpts, p.config)
+	header := tableparser.NewHeader(p.sheetOpts, p.bookOpts, p.config)
 	err := tableparser.RangeDataRows(table, header, func(r *book.Row) error {
 		if p.sheetCollector.IsFull() {
 			return p.sheetCollector.Join()

@@ -64,8 +64,9 @@ type Generator struct {
 	// parsing passes mutate and reuse their sheet state.
 	cachedImporters map[string]importer.Importer // absolute file path -> importer
 
-	output       *protoOutput
-	configImport string
+	output         *protoOutput
+	configImport   string
+	headerDefaults *tableaupb.ConfgenOptions
 }
 
 func NewGenerator(protoPackage, indir, outdir string, setters ...options.Option) *Generator {
@@ -646,7 +647,7 @@ func (gen *Generator) convertTableSheet(bp *tableParser, bookCollector *xerrors.
 		log.Infof("%15s: %s", "parsing sheet", debugSheetName)
 	}
 
-	tableHeader := newTableHeader(ws.Options, bookOpts, gen.InputOpt.Header, sheet.Tabler())
+	tableHeader := newTableHeader(ws.Options, bookOpts, gen.headerDefaults, sheet.Tabler())
 	sheetCollector := bookCollector.NewChild(gen.ErrorLimitOpt.MaxErrorsPerSheet,
 		xerrors.KeySheetName, debugSheetName)
 

@@ -4,7 +4,6 @@ import (
 	"reflect"
 	"testing"
 
-	"github.com/tableauio/tableau/options"
 	"github.com/tableauio/tableau/proto/tableaupb"
 )
 
@@ -12,7 +11,7 @@ func TestMergeHeader(t *testing.T) {
 	type args struct {
 		sheetOpts  *tableaupb.WorksheetOptions
 		bookOpts   *tableaupb.WorkbookOptions
-		globalOpts *options.HeaderOption
+		globalOpts *tableaupb.ConfgenOptions
 	}
 	tests := []struct {
 		name string
@@ -24,14 +23,14 @@ func TestMergeHeader(t *testing.T) {
 			args: args{
 				sheetOpts: nil,
 				bookOpts:  nil,
-				globalOpts: &options.HeaderOption{
-					NameRow:  100,
-					TypeRow:  200,
-					NoteRow:  300,
-					DataRow:  400,
-					NameLine: 100,
-					TypeLine: 200,
-					NoteLine: 300,
+				globalOpts: &tableaupb.ConfgenOptions{
+					Namerow:  100,
+					Typerow:  200,
+					Noterow:  300,
+					Datarow:  400,
+					Nameline: 100,
+					Typeline: 200,
+					Noteline: 300,
 					Sep:      "global-sep",
 					Subsep:   "global-subsep",
 				},
@@ -92,14 +91,14 @@ func TestMergeHeader(t *testing.T) {
 					Sep:      "book-sep",
 					Subsep:   "book-subsep",
 				},
-				globalOpts: &options.HeaderOption{
-					NameRow:  100,
-					TypeRow:  200,
-					NoteRow:  300,
-					DataRow:  400,
-					NameLine: 100,
-					TypeLine: 200,
-					NoteLine: 300,
+				globalOpts: &tableaupb.ConfgenOptions{
+					Namerow:  100,
+					Typerow:  200,
+					Noterow:  300,
+					Datarow:  400,
+					Nameline: 100,
+					Typeline: 200,
+					Noteline: 300,
 					Sep:      "global-sep",
 					Subsep:   "global-subsep",
 				},
@@ -209,14 +208,14 @@ func TestMergeHeader(t *testing.T) {
 					Sep:      "book-sep",
 					Subsep:   "book-subsep",
 				},
-				globalOpts: &options.HeaderOption{
-					NameRow:  100,
-					TypeRow:  200,
-					NoteRow:  300,
-					DataRow:  400,
-					NameLine: 100,
-					TypeLine: 200,
-					NoteLine: 300,
+				globalOpts: &tableaupb.ConfgenOptions{
+					Namerow:  100,
+					Typerow:  200,
+					Noterow:  300,
+					Datarow:  400,
+					Nameline: 100,
+					Typeline: 200,
+					Noteline: 300,
 					Sep:      "global-sep",
 					Subsep:   "global-subsep",
 				},
