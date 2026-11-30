@@ -94,7 +94,7 @@ func (x *bookExporter) export(ctx context.Context) error {
 	}
 
 	header := printer.New()
-	x.writeProtoHeader(header, set, x.gen.configImport)
+	x.writeProtoHeader(header, set, x.gen.defaultsProtoImport)
 	header.P("option (tableau.workbook) = {", x.marshalToText(x.wb.Options), "};")
 	header.P("")
 
@@ -129,7 +129,7 @@ func (x *bookExporter) export(ctx context.Context) error {
 }
 
 // writeProtoHeader writes syntax/edition, package, imports, and file options.
-func (x *bookExporter) writeProtoHeader(p *printer.Printer, imports *treeset.Set, configImport string) {
+func (x *bookExporter) writeProtoHeader(p *printer.Printer, imports *treeset.Set, defaultsProtoImport string) {
 	p.P(generatedFileHeaderPrefix, " (protogen v", Version, "). DO NOT EDIT.")
 	p.P("// clang-format off")
 	p.P("")
@@ -145,9 +145,9 @@ func (x *bookExporter) writeProtoHeader(p *printer.Printer, imports *treeset.Set
 	for _, key := range imports.Values() {
 		p.P(`import "`, key, `";`)
 	}
-	if configImport != "" {
+	if defaultsProtoImport != "" {
 		// The dependency carries schema options that consumers read by reflection.
-		p.P(`import public "`, configImport, `";`)
+		p.P(`import public "`, defaultsProtoImport, `";`)
 	}
 	p.P("")
 	// sort keys alphabetically
@@ -167,7 +167,7 @@ func (x *bookExporter) writeUnionShardFile(shardFile *unionShardFile) error {
 	for imp := range shardFile.Imports {
 		importSet.Add(imp)
 	}
-	x.writeProtoHeader(header, importSet, x.gen.configImport)
+	x.writeProtoHeader(header, importSet, x.gen.defaultsProtoImport)
 	header.P("option (tableau.workbook) = {", x.marshalToText(x.wb.Options), "};")
 	header.P("")
 	return x.gen.output.stageFile(filepath.Join(x.OutputDir, shardFile.ImportPath), header.Bytes(), shardFile.Printer.Bytes())
@@ -190,15 +190,15 @@ func protoHeaderImports(fileOptions map[string]string) *treeset.Set {
 }
 
 func (gen *Generator) stageConfig() error {
-	gen.configImport = ""
-	gen.headerDefaults = nil
+	gen.defaultsProtoImport = ""
+	gen.confgenOptions = nil
 	header := gen.InputOpt.Header
 	if header == nil {
 		// Selected generation leaves the existing defaults available to
 		// previously generated workbooks that still import them.
 		return nil
 	}
-	config := &tableaupb.ConfgenOptions{
+	confgenOptions := &tableaupb.ConfgenOptions{
 		Namerow:        header.NameRow,
 		Typerow:        header.TypeRow,
 		Noterow:        header.NoteRow,
@@ -235,12 +235,12 @@ func (gen *Generator) stageConfig() error {
 	}
 	p := printer.New()
 	exporter.writeProtoHeader(p, protoHeaderImports(exporter.ProtoFileOptions), "")
-	p.P(configDeclaration, exporter.marshalToText(config), "};")
+	p.P(configDeclaration, exporter.marshalToText(confgenOptions), "};")
 	if err := gen.output.stageFile(path, p.Bytes()); err != nil {
 		return err
 	}
-	gen.configImport = filename
-	gen.headerDefaults = config
+	gen.defaultsProtoImport = filename
+	gen.confgenOptions = confgenOptions
 	return nil
 }
 
