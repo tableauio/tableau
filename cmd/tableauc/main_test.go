@@ -195,19 +195,20 @@ proto:
   input:%s
   output: {}
 `
+	const builtInDefaults = `option (tableau.confgen) = {namerow:1 typerow:2 noterow:3 datarow:4 sep:"," subsep:":"};`
 	for _, tc := range []struct {
 		name         string
 		input        string
 		defaultsDecl string
 	}{
-		{name: "no config file"},
+		{name: "no config file", defaultsDecl: builtInDefaults},
 		{name: "header omitted", input: " {}"},
 		{name: "explicit empty header", input: "\n    header: {}", defaultsDecl: `option (tableau.confgen) = {};`},
 		{
 			name: "explicit built-in header values",
 			input: `
     header: {namerow: 1, typerow: 2, noterow: 3, datarow: 4, sep: ",", subsep: ":"}`,
-			defaultsDecl: `option (tableau.confgen) = {namerow:1 typerow:2 noterow:3 datarow:4 sep:"," subsep:":"};`,
+			defaultsDecl: builtInDefaults,
 		},
 	} {
 		t.Run(tc.name, func(t *testing.T) {

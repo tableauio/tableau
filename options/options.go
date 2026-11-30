@@ -510,20 +510,11 @@ func NewDefault() *Options {
 	}
 }
 
-// ParseOptions merges functional options with the defaults and omits an
-// untouched default header.
+// ParseOptions merges functional options with the defaults.
 func ParseOptions(setters ...Option) *Options {
 	opts := NewDefault()
-	header := opts.Proto.Input.Header
-	defaultHeader := *header
 	for _, setter := range setters {
 		setter(opts)
-	}
-	// Setters can edit the initialized header in place. Keep it only when
-	// a setter changes it or supplies a replacement.
-	if opts.Proto != nil && opts.Proto.Input != nil &&
-		opts.Proto.Input.Header == header && *header == defaultHeader {
-		opts.Proto.Input.Header = nil
 	}
 	return opts
 }

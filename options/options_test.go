@@ -27,12 +27,9 @@ func TestProfilingExcludedFromYAML(t *testing.T) {
 }
 
 func TestParseOptionsHeader(t *testing.T) {
-	header := NewDefault().Proto.Input.Header
+	header := ParseOptions().Proto.Input.Header
 	if header == nil {
-		t.Fatal("default options should initialize the header")
-	}
-	if ParseOptions().Proto.Input.Header != nil {
-		t.Fatal("parsed options should omit the untouched default header")
+		t.Fatal("parsed options should keep the default header")
 	}
 
 	changed := ParseOptions(func(opts *Options) {
