@@ -100,6 +100,8 @@ type HeaderOption struct {
 	//
 	// Default: "255.255.255".
 	VersionPattern string `yaml:"versionPattern"`
+
+	fromDefaults bool
 }
 
 // ErrorLimitOption is the error collection limit configuration shared by protogen and confgen.
@@ -133,7 +135,7 @@ type ProtoOption struct {
 // Input options for generating proto files.
 type ProtoInputOption struct {
 	// Header sets the worksheet defaults written to the shared proto defaults file.
-	// A nil Header uses the built-in defaults.
+	// A nil header or the untouched header from NewDefault uses the built-in defaults.
 	Header *HeaderOption `yaml:"header,omitempty"`
 
 	// The proto paths are used to search for dependencies that are referenced in import
@@ -200,6 +202,15 @@ type ProtoInputOption struct {
 	//
 	// Default: "".
 	MessagerPattern string `yaml:"messagerPattern"`
+}
+
+// ExplicitHeader returns the header supplied or customized by the caller.
+func (o *ProtoInputOption) ExplicitHeader() *HeaderOption {
+	header := o.Header
+	if header != nil && header.fromDefaults && *header == *NewDefault().Proto.Input.Header {
+		return nil
+	}
+	return header
 }
 
 // Output options for generating proto files.
@@ -485,6 +496,15 @@ func NewDefault() *Options {
 		},
 		Proto: &ProtoOption{
 			Input: &ProtoInputOption{
+				Header: &HeaderOption{
+					NameRow:      DefaultNameRow,
+					TypeRow:      DefaultTypeRow,
+					NoteRow:      DefaultNoteRow,
+					DataRow:      DefaultDataRow,
+					Sep:          DefaultSep,
+					Subsep:       DefaultSubsep,
+					fromDefaults: true,
+				},
 				ProtoPaths: []string{"."},
 			},
 			Output: &ProtoOutputOption{},

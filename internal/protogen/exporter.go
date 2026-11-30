@@ -192,7 +192,7 @@ func protoHeaderImports(fileOptions map[string]string) *treeset.Set {
 func (gen *Generator) stageConfig() error {
 	gen.configImport = ""
 	gen.headerDefaults = nil
-	header := gen.InputOpt.Header
+	header := gen.InputOpt.ExplicitHeader()
 	if header == nil {
 		// Selected generation leaves the existing defaults available to
 		// previously generated workbooks that still import them.

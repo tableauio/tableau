@@ -206,8 +206,8 @@ proto:
 		{
 			name: "explicit built-in header values",
 			input: `
-    header: {namerow: 1, typerow: 2, noterow: 3, datarow: 4, sep: ",", subsep: ":", versionPattern: "255.255.255"}`,
-			defaultsDecl: `option (tableau.confgen) = {namerow:1 typerow:2 noterow:3 datarow:4 sep:"," subsep:":" version_pattern:"255.255.255"};`,
+    header: {namerow: 1, typerow: 2, noterow: 3, datarow: 4, sep: ",", subsep: ":"}`,
+			defaultsDecl: `option (tableau.confgen) = {namerow:1 typerow:2 noterow:3 datarow:4 sep:"," subsep:":"};`,
 		},
 	} {
 		t.Run(tc.name, func(t *testing.T) {

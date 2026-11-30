@@ -219,16 +219,7 @@ func loadConfig(path string) (*options.Options, error) {
 }
 
 func ShowConfigSample() error {
-	defaultConf := options.NewDefault()
-	defaultConf.Proto.Input.Header = &options.HeaderOption{
-		NameRow: options.DefaultNameRow,
-		TypeRow: options.DefaultTypeRow,
-		NoteRow: options.DefaultNoteRow,
-		DataRow: options.DefaultDataRow,
-		Sep:     options.DefaultSep,
-		Subsep:  options.DefaultSubsep,
-	}
-	d, err := yaml.Marshal(defaultConf)
+	d, err := yaml.Marshal(options.NewDefault())
 	if err != nil {
 		return err
 	}
