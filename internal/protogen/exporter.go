@@ -146,7 +146,8 @@ func (x *bookExporter) writeProtoHeader(p *printer.Printer, imports *treeset.Set
 		p.P(`import "`, key, `";`)
 	}
 	if defaultsProtoImport != "" {
-		// The dependency carries schema options that consumers read by reflection.
+		// The defaults are read only through reflection, so use a public import
+		// to avoid protoc's unused import warning.
 		p.P(`import public "`, defaultsProtoImport, `";`)
 	}
 	p.P("")
