@@ -189,7 +189,7 @@ func protoHeaderImports(fileOptions map[string]string) *treeset.Set {
 	return imports
 }
 
-func (gen *Generator) stageConfig() error {
+func (gen *Generator) stageDefaultsProto() error {
 	gen.defaultsProtoImport = ""
 	gen.confgenOptions = nil
 	header := gen.InputOpt.Header

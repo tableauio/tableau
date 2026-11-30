@@ -202,7 +202,7 @@ func (gen *Generator) GenAll() error {
 			return err
 		}
 		defer gen.output.removeStagingDir()
-		if err := gen.stageConfig(); err != nil {
+		if err := gen.stageDefaultsProto(); err != nil {
 			return err
 		}
 		if err := gen.preprocess(ctx, false); err != nil {
@@ -230,7 +230,7 @@ func (gen *Generator) GenWorkbook(relWorkbookPaths ...string) error {
 			return err
 		}
 		defer gen.output.removeStagingDir()
-		if err := gen.stageConfig(); err != nil {
+		if err := gen.stageDefaultsProto(); err != nil {
 			return err
 		}
 
