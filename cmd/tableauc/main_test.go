@@ -87,8 +87,8 @@ Version,Custom version
 
 	for name, declarations := range map[string][]string{
 		"protoconf_tableau_defaults.proto": {`option (tableau.confgen) = {datarow:5 sep:"|" subsep:"=" version_pattern:"9.9.9"};`},
-		"global.proto":                     {`import public "protoconf_tableau_defaults.proto";`},
-		"override.proto":                   {`import public "protoconf_tableau_defaults.proto";`, `sep:";" subsep:"/" version_pattern:"9.99.9"`, `version_pattern:"9.99.99"`, `pattern:"9.9.99"`},
+		"global.proto":                     {`import "protoconf_tableau_defaults.proto";`},
+		"override.proto":                   {`import "protoconf_tableau_defaults.proto";`, `sep:";" subsep:"/" version_pattern:"9.99.9"`, `version_pattern:"9.99.99"`, `pattern:"9.9.99"`},
 	} {
 		data, err := os.ReadFile(filepath.Join(dir, name))
 		require.NoError(t, err)
@@ -238,7 +238,7 @@ proto:
 			defaults, err := os.ReadFile(defaultsPath)
 			require.NoError(t, err)
 			assert.Contains(t, string(defaults), tc.defaultsDecl)
-			assert.Contains(t, string(schema), `import public "protoconf_tableau_defaults.proto";`)
+			assert.Contains(t, string(schema), `import "protoconf_tableau_defaults.proto";`)
 			_, err = protoc.NewFiles([]string{dir}, []string{schemaPath})
 			require.NoError(t, err)
 		})

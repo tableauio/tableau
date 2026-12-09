@@ -122,7 +122,7 @@ option (tableau.confgen) = {datarow: %d};
 	writeProtoFile(t, newDefaults, fmt.Sprintf(defaultsSource, 5))
 	writeProtoFile(t, book, fmt.Sprintf(`syntax = "proto3";
 package protoconf;
-import public %q;
+import %q;
 message Book {}
 `, defaultsName))
 

@@ -146,9 +146,8 @@ func (x *bookExporter) writeProtoHeader(p *printer.Printer, imports *treeset.Set
 		p.P(`import "`, key, `";`)
 	}
 	if defaultsProtoImport != "" {
-		// The defaults are read only through reflection, so use a public import
-		// to avoid protoc's unused import warning.
-		p.P(`import public "`, defaultsProtoImport, `";`)
+		// Confgen and Load read the defaults from this import through reflection.
+		p.P(`import "`, defaultsProtoImport, `";`)
 	}
 	p.P("")
 	// sort keys alphabetically
