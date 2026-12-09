@@ -11,6 +11,7 @@ import "protoconf_tableau_defaults.proto";
 
 option go_package = "github.com/tableauio/tableau/test/functest/protoconf";
 option (tableau.workbook) = {name:"excel/header/VersionOverrides#*.csv" version_pattern:"9.99.9"};
+option (tableau.workbook).defaults_ref = {[type.googleapis.com/protoconf.TableauDefaults_ff60d133d245f4c8]: {}};
 
 message SharedDefaultsWorkbook {
   option (tableau.worksheet) = {name:"SharedDefaultsWorkbook"};

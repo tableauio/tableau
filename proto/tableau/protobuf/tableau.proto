@@ -5,6 +5,7 @@ syntax = "proto3";
 
 package tableau;
 
+import "google/protobuf/any.proto";
 import "google/protobuf/descriptor.proto";
 
 option csharp_namespace = "Tableau.Protobuf.Tableau";
@@ -148,6 +149,9 @@ message WorkbookOptions {
   string subsep = 11;
   // Overrides ConfgenOptions.version_pattern for this workbook.
   string version_pattern = 12;
+  // References a type declared in the shared defaults proto so the compiler
+  // can link that file as a regular dependency.
+  google.protobuf.Any defaults_ref = 13;
 }
 
 // WorksheetOptions overrides inherited global and workbook settings for one worksheet.

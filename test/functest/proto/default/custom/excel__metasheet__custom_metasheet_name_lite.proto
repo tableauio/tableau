@@ -10,6 +10,7 @@ import "protoconf_tableau_defaults.proto";
 
 option go_package = "github.com/tableauio/tableau/test/functest/protoconf";
 option (tableau.workbook) = {name:"excel/metasheet/CustomMetasheetName#*.csv" alias:"CustomMetasheetNameLite"};
+option (tableau.workbook).defaults_ref = {[type.googleapis.com/protoconf.TableauDefaults_ff60d133d245f4c8]: {}};
 
 message ItemLite {
   option (tableau.worksheet) = {name:"Item" namerow:1 typerow:1 nameline:1 typeline:2};

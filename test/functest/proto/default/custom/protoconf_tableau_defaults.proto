@@ -9,3 +9,5 @@ import "tableau/protobuf/tableau.proto";
 
 option go_package = "github.com/tableauio/tableau/test/functest/protoconf";
 option (tableau.confgen) = {namerow:1 typerow:2 noterow:3 datarow:4 sep:"," subsep:":" version_pattern:"255.255.255"};
+
+message TableauDefaults_ff60d133d245f4c8 {}

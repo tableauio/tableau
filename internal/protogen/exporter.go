@@ -2,6 +2,7 @@ package protogen
 
 import (
 	"context"
+	"crypto/sha256"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -95,8 +96,7 @@ func (x *bookExporter) export(ctx context.Context) error {
 
 	header := printer.New()
 	x.writeProtoHeader(header, set, x.gen.defaultsProtoImport)
-	header.P("option (tableau.workbook) = {", x.marshalToText(x.wb.Options), "};")
-	header.P("")
+	x.writeWorkbookOptions(header)
 
 	relPath := x.GetProtoFilePath()
 	path := filepath.Join(x.OutputDir, relPath)
@@ -168,9 +168,24 @@ func (x *bookExporter) writeUnionShardFile(shardFile *unionShardFile) error {
 		importSet.Add(imp)
 	}
 	x.writeProtoHeader(header, importSet, x.gen.defaultsProtoImport)
-	header.P("option (tableau.workbook) = {", x.marshalToText(x.wb.Options), "};")
-	header.P("")
+	x.writeWorkbookOptions(header)
 	return x.gen.output.stageFile(filepath.Join(x.OutputDir, shardFile.ImportPath), header.Bytes(), shardFile.Printer.Bytes())
+}
+
+func (x *bookExporter) writeWorkbookOptions(p *printer.Printer) {
+	p.P("option (tableau.workbook) = {", x.marshalToText(x.wb.Options), "};")
+	if path := x.gen.defaultsProtoImport; path != "" {
+		// The expanded Any syntax makes protoc resolve a type from the import.
+		defaultsType := x.ProtoPackage + "." + defaultsProtoMessageName(path)
+		p.P("option (tableau.workbook).defaults_ref = {[type.googleapis.com/", defaultsType, "]: {}};")
+	}
+	p.P("")
+}
+
+func defaultsProtoMessageName(importPath string) string {
+	// Different output filename suffixes can share a protobuf package.
+	digest := sha256.Sum256([]byte(importPath))
+	return fmt.Sprintf("TableauDefaults_%x", digest[:8])
 }
 
 func protoHeaderImports(fileOptions map[string]string) *treeset.Set {
@@ -236,6 +251,8 @@ func (gen *Generator) stageDefaultsProto() error {
 	p := printer.New()
 	exporter.writeProtoHeader(p, protoHeaderImports(exporter.ProtoFileOptions), "")
 	p.P(configDeclaration, exporter.marshalToText(confgenOptions), "};")
+	p.P("")
+	p.P("message ", defaultsProtoMessageName(filename), " {}")
 	if err := gen.output.stageFile(path, p.Bytes()); err != nil {
 		return err
 	}
