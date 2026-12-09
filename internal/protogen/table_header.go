@@ -4,7 +4,6 @@ import (
 	"github.com/tableauio/tableau/internal/importer/book"
 	"github.com/tableauio/tableau/internal/importer/book/tableparser"
 	"github.com/tableauio/tableau/internal/x/xerrors"
-	"github.com/tableauio/tableau/options"
 	"github.com/tableauio/tableau/proto/tableaupb"
 )
 
@@ -24,7 +23,7 @@ type tableHeader struct {
 	validNames map[string]int // none-empty valid names: name -> cursor
 }
 
-func newTableHeader(sheetOpts *tableaupb.WorksheetOptions, bookOpts *tableaupb.WorkbookOptions, globalOpts *options.HeaderOption, t book.Tabler) *tableHeader {
+func newTableHeader(sheetOpts *tableaupb.WorksheetOptions, bookOpts *tableaupb.WorkbookOptions, globalOpts *tableaupb.ConfgenOptions, t book.Tabler) *tableHeader {
 	header := tableparser.NewHeader(sheetOpts, bookOpts, globalOpts)
 	return &tableHeader{
 		Header:      header,
