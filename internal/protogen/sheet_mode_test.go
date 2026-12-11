@@ -1,11 +1,14 @@
 package protogen
 
 import (
+	"context"
 	"strings"
 	"testing"
 
 	"github.com/tableauio/tableau/internal/importer/book"
+	"github.com/tableauio/tableau/options"
 	"github.com/tableauio/tableau/proto/tableaupb/internalpb"
+	"google.golang.org/protobuf/proto"
 )
 
 func TestVerticalPositioner_Position(t *testing.T) {
@@ -699,4 +702,63 @@ func TestNewUnionField_NumberFallback(t *testing.T) {
 			t.Errorf("error should identify union kind, got: %v", errs[2])
 		}
 	})
+}
+
+// stubEnumParser injects prebuilt EnumDescriptor values so parseEnumType can
+// be unit-tested without going through workbook parsing.
+type stubEnumParser struct {
+	values []*internalpb.EnumDescriptor_Value
+}
+
+func (p *stubEnumParser) Parse(msg proto.Message, _ *book.Sheet) error {
+	desc := msg.(*internalpb.EnumDescriptor)
+	desc.Values = p.values
+	return nil
+}
+
+// TestParseEnumType_trimsNameBeforePrefix guards the regression that a leading
+// tab/space in the sheet Name cell must be trimmed before EnumValueWithPrefix
+// is applied, otherwise the whitespace lands in the middle of the proto
+// identifier and breaks compilation.
+func TestParseEnumType_trimsNameBeforePrefix(t *testing.T) {
+	gen := &Generator{
+		ctx: context.Background(),
+		OutputOpt: &options.ProtoOutputOption{
+			EnumValueWithPrefix: true,
+		},
+	}
+	ws := &internalpb.Worksheet{Name: "FruitType"}
+	sheet := book.NewTableSheet("EnumDefault", nil)
+	parser := &stubEnumParser{
+		values: []*internalpb.EnumDescriptor_Value{
+			{Name: "\tAPPLE", Alias: " Apple "},
+			{Name: "  FRUIT_TYPE_ORANGE  ", Alias: " Orange "},
+			{Name: "BANANA", Alias: "Banana"},
+		},
+	}
+
+	if err := parseEnumType(ws, sheet, parser, gen); err != nil {
+		t.Fatalf("parseEnumType: %v", err)
+	}
+
+	wantNames := []string{
+		"FRUIT_TYPE_APPLE",
+		"FRUIT_TYPE_ORANGE",
+		"FRUIT_TYPE_BANANA",
+	}
+	wantAliases := []string{"Apple", "Orange", "Banana"}
+	if len(ws.Fields) != len(wantNames) {
+		t.Fatalf("got %d fields, want %d", len(ws.Fields), len(wantNames))
+	}
+	for i, field := range ws.Fields {
+		if field.Name != wantNames[i] {
+			t.Errorf("field[%d].Name = %q, want %q", i, field.Name, wantNames[i])
+		}
+		if strings.ContainsAny(field.Name, " \t\r\n") {
+			t.Errorf("field[%d].Name %q still contains whitespace", i, field.Name)
+		}
+		if field.Alias != wantAliases[i] {
+			t.Errorf("field[%d].Alias = %q, want %q", i, field.Alias, wantAliases[i])
+		}
+	}
 }

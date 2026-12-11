@@ -76,13 +76,16 @@ func parseEnumType(ws *internalpb.Worksheet, sheet *book.Sheet, parser book.Shee
 		if err != nil {
 			return err
 		}
-		name := value.Name
+		// Trim before prefixing so leading/trailing whitespace in the sheet
+		// Name cell cannot end up in the middle of the proto identifier
+		// (which would make the generated .proto uncompilable).
+		name := strings.TrimSpace(value.Name)
 		if gen.OutputOpt.EnumValueWithPrefix && !strings.HasPrefix(name, prefix) {
 			name = prefix + name
 		}
 		field := &internalpb.Field{
 			Number: number,
-			Name:   strings.TrimSpace(name),
+			Name:   name,
 			Alias:  strings.TrimSpace(value.Alias),
 		}
 		ws.Fields = append(ws.Fields, field)
