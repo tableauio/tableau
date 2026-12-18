@@ -219,8 +219,7 @@ func loadConfig(path string) (*options.Options, error) {
 }
 
 func ShowConfigSample() error {
-	defaultConf := options.NewDefault()
-	d, err := yaml.Marshal(defaultConf)
+	d, err := yaml.Marshal(options.NewDefault())
 	if err != nil {
 		return err
 	}

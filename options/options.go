@@ -95,6 +95,11 @@ type HeaderOption struct {
 	//
 	// Default: ":".
 	Subsep string
+
+	// VersionPattern sets the default tableau.Version pattern in the shared proto config.
+	//
+	// Default: "255.255.255".
+	VersionPattern string `yaml:"versionPattern"`
 }
 
 // ErrorLimitOption is the error collection limit configuration shared by protogen and confgen.
@@ -127,13 +132,9 @@ type ProtoOption struct {
 
 // Input options for generating proto files.
 type ProtoInputOption struct {
-	// Header options of worksheet.
-	Header *HeaderOption `yaml:"header"`
-
-	// VersionPattern sets the default tableau.Version pattern in generated
-	// workbook options. A workbook's metasheet can override it.
-	// When no pattern is specified, configuration generation uses "255.255.255".
-	VersionPattern string `yaml:"versionPattern"`
+	// Header sets the worksheet defaults written to the shared proto defaults file.
+	// A nil header uses the built-in defaults.
+	Header *HeaderOption `yaml:"header,omitempty"`
 
 	// The proto paths are used to search for dependencies that are referenced in import
 	// statements in proto source files. If no import paths are provided then
@@ -509,9 +510,8 @@ func NewDefault() *Options {
 	}
 }
 
-// ParseOptions parses functional options and merge them to default Options.
+// ParseOptions merges functional options with the defaults.
 func ParseOptions(setters ...Option) *Options {
-	// Default Options
 	opts := NewDefault()
 	for _, setter := range setters {
 		setter(opts)
