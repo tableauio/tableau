@@ -353,6 +353,15 @@ type orderField struct {
 	currValue protoreflect.Value
 }
 
+func (f *orderField) check(msg protoreflect.Message) error {
+	val := msg.Get(f.fd)
+	if prevValue, value, ok := fieldprop.CheckOrder(f.fd, f.currValue, val, f.order); !ok {
+		return xerrors.E2026(value, prevValue, f.order.String())
+	}
+	f.currValue = val
+	return nil
+}
+
 // SourceLocation identifies the workbook and worksheet parsed by a sheet parser.
 type SourceLocation struct {
 	BookName  string
@@ -748,17 +757,16 @@ func (p *sheetParser) checkKeySequence(md protoreflect.MessageDescriptor, fdOpts
 	return xerrors.E2003(keyData, keyField.opts.Prop.GetSequence())
 }
 
-// checkSubFieldProp checks whether the map value's or list element's sub-field value
-// meets its unique or sequence conditions. The uniqueness check ignores optional
-// fields with default value.
+// checkSubFieldProp checks uniqueness, sequence and order for the fields of
+// a map value or list element. Uniqueness ignores optional fields with default values.
 //
-// If an error occured, it will return the field option name which fails the condition.
+// On error it returns the name of the field that failed the check.
 //
 // # Performance improvement
 //
 //  1. parse sub fields metadata only once, and cache it for later use.
 //  2. cache the field's values in map to speed up checking.
-func (p *sheetParser) checkSubFieldProp(field *Field, cardPrefix string, newValue protoreflect.Value) (string, error) {
+func (p *sheetParser) checkSubFieldProp(field *Field, cardPrefix string, newValue protoreflect.Value, merged bool) (string, error) {
 	if field.fd.IsMap() {
 		if field.fd.MapValue().Kind() != protoreflect.MessageKind || xproto.IsUnionField(field.fd.MapValue()) {
 			// no need to check
@@ -785,11 +793,17 @@ func (p *sheetParser) checkSubFieldProp(field *Field, cardPrefix string, newValu
 			fd := md.Fields().Get(i)
 			subField := p.parseFieldDescriptor(fd).inheritParentFieldProp(field)
 			name := subField.opts.GetName()
+			prop := subField.opts.GetProp()
+			if fieldprop.RequireOrder(prop) {
+				info.orderFields[name] = &orderField{
+					fd:    subField.fd,
+					order: prop.GetOrder(),
+				}
+			}
 			if name == field.opts.GetKey() {
-				// key field not checked
+				// Key uniqueness and sequence are checked separately before merging.
 				continue
 			}
-			prop := subField.opts.GetProp()
 			if fieldprop.RequireUnique(prop) {
 				info.uniqueFields[name] = &uniqueField{
 					fd:       subField.fd,
@@ -803,15 +817,18 @@ func (p *sheetParser) checkSubFieldProp(field *Field, cardPrefix string, newValu
 					sequence: prop.GetSequence(),
 				}
 			}
-			if fieldprop.RequireOrder(prop) {
-				info.orderFields[name] = &orderField{
-					fd:    subField.fd,
-					order: prop.GetOrder(),
-				}
+		}
+		p.cards[cardPrefix] = info
+	}
+	if merged {
+		// Each row contributes a key, but the other fields belong to the same entry.
+		key := field.opts.GetKey()
+		if order := info.orderFields[key]; order != nil {
+			if err := order.check(newValue.Message()); err != nil {
+				return key, err
 			}
 		}
-		// add new unique value
-		p.cards[cardPrefix] = info
+		return "", nil
 	}
 	for name, field := range info.uniqueFields {
 		if field.optional && !newValue.Message().Has(field.fd) {
@@ -838,11 +855,9 @@ func (p *sheetParser) checkSubFieldProp(field *Field, cardPrefix string, newValu
 		field.valueCount++
 	}
 	for name, field := range info.orderFields {
-		val := newValue.Message().Get(field.fd)
-		if prevValue, value, ok := fieldprop.CheckOrder(field.fd, field.currValue, val, field.order); !ok {
-			return name, xerrors.E2026(value, prevValue, field.order.String())
+		if err := field.check(newValue.Message()); err != nil {
+			return name, err
 		}
-		field.currValue = val
 	}
 	return "", nil
 }
@@ -908,7 +923,7 @@ func (p *sheetParser) parseIncellList(field *Field, list protoreflect.List, card
 		// In addition to the key-based dedup above, validate sub-field
 		// props (unique / sequence / order) on the new element. For scalar or
 		// non-message lists, checkSubFieldProp early-returns and is a no-op.
-		_, err = p.checkSubFieldProp(field, cardPrefix, elemValue)
+		_, err = p.checkSubFieldProp(field, cardPrefix, elemValue, false)
 		if err != nil {
 			return err
 		}
