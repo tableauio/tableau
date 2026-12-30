@@ -1132,6 +1132,93 @@ func TestTableParser_parseTaskConf(t *testing.T) {
 			},
 			wantErr: false,
 		},
+		{
+			name:   "union incell struct with empty cell is unset",
+			parser: newTableParserForTest(),
+			args: args{
+				sheet: book.NewTableSheet(
+					"TaskConf",
+					[][]string{
+						{"ID", "TargetType", "TargetField1", "TargetField2", "TargetField3"},
+						{"1", "PVE", "", "1,2,3", "1:10"},
+					}),
+			},
+			want: &unittestpb.TaskConf{
+				TaskMap: map[int32]*unittestpb.TaskConf_Task{
+					1: {
+						Id: 1,
+						Target: &unittestpb.Target{
+							Type: unittestpb.Target_TYPE_PVE,
+							Value: &unittestpb.Target_Pve_{
+								Pve: &unittestpb.Target_Pve{
+									Heros:    []int32{1, 2, 3},
+									Dungeons: map[int32]int64{1: 10},
+								},
+							},
+						},
+					},
+				},
+			},
+			wantErr: false,
+		},
+		{
+			name:   "union incell struct with only separators is unset",
+			parser: newTableParserForTest(),
+			args: args{
+				sheet: book.NewTableSheet(
+					"TaskConf",
+					[][]string{
+						{"ID", "TargetType", "TargetField1", "TargetField2", "TargetField3"},
+						{"1", "PVE", ",,", "", ""},
+					}),
+			},
+			want: &unittestpb.TaskConf{
+				TaskMap: map[int32]*unittestpb.TaskConf_Task{
+					1: {
+						Id: 1,
+						Target: &unittestpb.Target{
+							Type: unittestpb.Target_TYPE_PVE,
+							Value: &unittestpb.Target_Pve_{
+								Pve: &unittestpb.Target_Pve{},
+							},
+						},
+					},
+				},
+			},
+			wantErr: false,
+		},
+		{
+			name:   "union incell struct with filled cell is set",
+			parser: newTableParserForTest(),
+			args: args{
+				sheet: book.NewTableSheet(
+					"TaskConf",
+					[][]string{
+						{"ID", "TargetType", "TargetField1", "TargetField2", "TargetField3"},
+						{"1", "PVE", "1,100,999", "", ""},
+					}),
+			},
+			want: &unittestpb.TaskConf{
+				TaskMap: map[int32]*unittestpb.TaskConf_Task{
+					1: {
+						Id: 1,
+						Target: &unittestpb.Target{
+							Type: unittestpb.Target_TYPE_PVE,
+							Value: &unittestpb.Target_Pve_{
+								Pve: &unittestpb.Target_Pve{
+									Mission: &unittestpb.Target_Pve_Mission{
+										Id:     1,
+										Level:  100,
+										Damage: 999,
+									},
+								},
+							},
+						},
+					},
+				},
+			},
+			wantErr: false,
+		},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -1146,6 +1233,13 @@ func TestTableParser_parseTaskConf(t *testing.T) {
 			}
 			if !proto.Equal(tt.want, msg) {
 				t.Errorf("sheetParser.Parse() = %v, want %v", msg, tt.want)
+			}
+			if task := msg.GetTaskMap()[1]; task != nil && task.GetTarget().GetType() == unittestpb.Target_TYPE_PVE {
+				wantMission := tt.want.(*unittestpb.TaskConf).GetTaskMap()[1].GetTarget().GetPve().GetMission()
+				gotMission := task.GetTarget().GetPve().GetMission()
+				if (wantMission == nil) != (gotMission == nil) {
+					t.Errorf("PVE mission nil = %v, want nil = %v", gotMission == nil, wantMission == nil)
+				}
 			}
 		})
 	}

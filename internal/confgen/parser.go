@@ -1000,9 +1000,16 @@ func (p *sheetParser) parseUnionMessageField(field *Field, msg protoreflect.Mess
 			}
 		} else {
 			// incell struct
-			fieldValue := msg.Mutable(field.fd)
-			_, err := p.parseIncellStruct(field, fieldValue, cellData, field.sep)
-			return err
+			// Use NewField rather than Mutable so an empty cell does not leave an
+			// allocated empty message on the parent (Mutable marks the field present).
+			fieldValue := msg.NewField(field.fd)
+			present, err := p.parseIncellStruct(field, fieldValue, cellData, field.sep)
+			if err != nil {
+				return err
+			}
+			if present {
+				msg.Set(field.fd, fieldValue)
+			}
 		}
 	} else {
 		fieldValue, present, err := p.parseFieldValue(field.fd, cellData, field.opts.Prop)
