@@ -173,15 +173,22 @@ func (p *tableParser) parseVerticalMapField(field *Field, msg protoreflect.Messa
 		}
 		newMapValue = reflectMap.Mutable(newMapKey)
 	} else {
-		// check map key sequence
-		if err := p.checkMapKeySequence(field, reflectMap, cell.Data, false); err != nil {
-			return false, xerrors.WrapKV(err, r.CellDebugKV(keyColName)...)
+		// An absent key may belong to an empty entry. Parse its value first.
+		if keyPresent {
+			if err := p.checkMapKeySequence(field, reflectMap, cell.Data, false); err != nil {
+				return false, xerrors.WrapKV(err, r.CellDebugKV(keyColName)...)
+			}
 		}
 		newMapValue = reflectMap.NewValue()
 	}
 	valuePresent, err := p.parseMessage(field, newMapValue.Message(), r, newPrefix, newCardPrefix)
 	if err != nil {
 		return false, err
+	}
+	if !keyPresent && valuePresent {
+		if err := p.checkMapKeySequence(field, reflectMap, cell.Data, false); err != nil {
+			return false, xerrors.WrapKV(err, r.CellDebugKV(keyColName)...)
+		}
 	}
 	if !keyPresent && !valuePresent {
 		// key and value are both not present.
@@ -243,7 +250,11 @@ func (p *tableParser) parseHorizontalMapField(field *Field, msg protoreflect.Mes
 			if valuePresent {
 				return false, xerrors.WrapKV(xerrors.E2017(xproto.GetFieldTypeName(field.fd)), r.CellDebugKV(keyColName)...)
 			}
-			break
+			if fieldprop.IsFixed(field.opts.Prop) {
+				break
+			}
+			checkRemainFlag = true
+			continue
 		}
 		var newMapValue protoreflect.Value
 		newMapKeyExisted := reflectMap.Has(newMapKey)
@@ -258,15 +269,22 @@ func (p *tableParser) parseHorizontalMapField(field *Field, msg protoreflect.Mes
 			}
 			newMapValue = reflectMap.Mutable(newMapKey)
 		} else {
-			// check map key sequence
-			if err := p.checkMapKeySequence(field, reflectMap, cell.Data, false); err != nil {
-				return false, xerrors.WrapKV(err, r.CellDebugKV(keyColName)...)
+			// An absent key may belong to an empty entry. Parse its value first.
+			if keyPresent {
+				if err := p.checkMapKeySequence(field, reflectMap, cell.Data, false); err != nil {
+					return false, xerrors.WrapKV(err, r.CellDebugKV(keyColName)...)
+				}
 			}
 			newMapValue = reflectMap.NewValue()
 		}
 		valuePresent, err := p.parseMessage(field, newMapValue.Message(), r, elemPrefix, newCardPrefix)
 		if err != nil {
 			return false, xerrors.WrapKV(err, r.CellDebugKV(keyColName)...)
+		}
+		if !keyPresent && (valuePresent || fieldprop.IsFixed(field.opts.Prop)) {
+			if err := p.checkMapKeySequence(field, reflectMap, cell.Data, false); err != nil {
+				return false, xerrors.WrapKV(err, r.CellDebugKV(keyColName)...)
+			}
 		}
 		if checkRemainFlag {
 			// Both key and value are not present.

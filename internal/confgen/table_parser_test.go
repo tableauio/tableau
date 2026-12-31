@@ -1023,6 +1023,62 @@ func TestTableParser_parseVerticalSequenceFieldStructMap(t *testing.T) {
 	}
 }
 
+func TestTableParser_verticalMapSequenceSkipsEmptyEntries(t *testing.T) {
+	sheet := book.NewTableSheet("VerticalSequenceFieldStructMap", [][]string{
+		{"MainID", "SubID", "SubName"},
+		{"1001", "1", "Apple"},
+		{"", "", ""},
+		{"1001", "", ""},
+		{"1001", "2", "Banana"},
+		{"1002", "1", "Cherry"},
+	})
+	msg := &unittestpb.VerticalSequenceFieldStructMap{}
+	require.NoError(t, newTableParserForTest().Parse(msg, sheet))
+	require.Len(t, msg.MainMap, 2)
+	require.Len(t, msg.MainMap[1001].GetSubMap(), 2)
+	require.Equal(t, "Banana", msg.MainMap[1001].SubMap[2].GetSubName())
+	require.Equal(t, "Cherry", msg.MainMap[1002].GetSubMap()[1].GetSubName())
+}
+
+func TestTableParser_horizontalMapSequence(t *testing.T) {
+	for _, tc := range []struct {
+		name  string
+		row   []string
+		start uint32
+		fixed bool
+		want  string
+	}{
+		{"trailing blanks", []string{"1", "1", "10", "", "", "", ""}, 1, false, ""},
+		{"zero key", []string{"1", "0", "10", "", "", "", ""}, 0, false, ""},
+		{"missing key with value", []string{"1", "1", "10", "", "20", "", ""}, 1, false, "failed to parse integer"},
+		{"gap", []string{"1", "1", "10", "", "", "2", "20"}, 1, false, "not present continuously"},
+		{"gap after zero key", []string{"1", "0", "10", "", "", "1", "20"}, 0, false, "not present continuously"},
+		{"fixed size", []string{"1", "1", "10", "", "", "", ""}, 1, true, "failed to parse integer"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			p := newTableParserForTest()
+			reward := (&unittestpb.RewardConf_Reward{}).ProtoReflect().Descriptor()
+			items := p.parseFieldDescriptor(reward.Fields().ByName("item_map"))
+			items.opts.Prop = &tableaupb.FieldProp{Fixed: tc.fixed}
+			key := p.parseFieldDescriptor(items.fd.MapValue().Message().Fields().ByName("id"))
+			key.opts.Prop = &tableaupb.FieldProp{Sequence: proto.Int64(int64(tc.start))}
+			msg := &unittestpb.RewardConf{}
+			err := p.Parse(msg, book.NewTableSheet("RewardConf", [][]string{
+				{"RewardID", "Item1ID", "Item1Num", "Item2ID", "Item2Num", "Item3ID", "Item3Num"},
+				tc.row,
+			}))
+			if tc.want != "" {
+				require.ErrorContains(t, err, tc.want)
+				return
+			}
+			require.NoError(t, err)
+			got := msg.RewardMap[1].GetItemMap()
+			require.Len(t, got, 1)
+			require.Equal(t, int32(10), got[tc.start].GetNum())
+		})
+	}
+}
+
 func TestTableParser_parseVerticalSequenceFieldKeyedList(t *testing.T) {
 	type args struct {
 		sheet *book.Sheet
