@@ -318,7 +318,8 @@ type sheetParser struct {
 	sheetCollector *xerrors.Collector // sheet-level collector
 
 	// cached maps and lists with cardinality
-	cards map[string]*cardInfo // map/list field card prefix -> cardInfo
+	cards     map[string]*cardInfo   // map/list field card prefix -> cardInfo
+	keyOrders map[string]*orderField // key order per map or keyed list
 	// fields caches descriptor-derived metadata for this parser. Some values are
 	// filled lazily; one sheetParser handles one parse call, so no synchronization
 	// is needed.
@@ -353,8 +354,7 @@ type orderField struct {
 	currValue protoreflect.Value
 }
 
-func (f *orderField) check(msg protoreflect.Message) error {
-	val := msg.Get(f.fd)
+func (f *orderField) check(val protoreflect.Value) error {
 	if prevValue, value, ok := fieldprop.CheckOrder(f.fd, f.currValue, val, f.order); !ok {
 		return xerrors.E2026(value, prevValue, f.order.String())
 	}
@@ -417,6 +417,7 @@ func NewExtendedSheetParser(
 // reset resets the runtime data of sheet parser for reuse
 func (p *sheetParser) reset() {
 	p.cards = map[string]*cardInfo{}
+	p.keyOrders = nil
 }
 
 // GetSep returns sheet-level separator.
@@ -757,16 +758,49 @@ func (p *sheetParser) checkKeySequence(md protoreflect.MessageDescriptor, fdOpts
 	return xerrors.E2003(keyData, keyField.opts.Prop.GetSequence())
 }
 
-// checkSubFieldProp checks uniqueness, sequence and order for the fields of
-// a map value or list element. Uniqueness ignores optional fields with default values.
-//
-// On error it returns the name of the field that failed the check.
+func (p *sheetParser) checkMapKeyOrder(field *Field, cardPrefix string, key protoreflect.MapKey) error {
+	val := key.Value()
+	if field.keyFD.Kind() == protoreflect.EnumKind {
+		// parseMapKey stores enum keys as int32 in the protobuf map.
+		val = protoreflect.ValueOfEnum(protoreflect.EnumNumber(key.Int()))
+	}
+	return p.checkKeyOrder(field.keyFD, cardPrefix, val)
+}
+
+func (p *sheetParser) checkKeyOrder(fd protoreflect.FieldDescriptor, cardPrefix string, key protoreflect.Value) error {
+	order := p.keyOrders[cardPrefix]
+	if order == nil {
+		prop := p.parseFieldDescriptor(fd).opts.GetProp()
+		if !fieldprop.RequireOrder(prop) {
+			return nil
+		}
+		if p.keyOrders == nil {
+			p.keyOrders = make(map[string]*orderField)
+		}
+		order = &orderField{fd: fd, order: prop.GetOrder()}
+		p.keyOrders[cardPrefix] = order
+	}
+	return order.check(key)
+}
+
+// checkListElement validates a new element. Merged rows check the key before parsing.
+func (p *sheetParser) checkListElement(field *Field, cardPrefix string, elem protoreflect.Value) (string, error) {
+	if fd := findKeyFieldDescriptor(p.ctx, field.fd, field.opts.GetKey()); fd != nil {
+		if err := p.checkKeyOrder(fd, cardPrefix, elem.Message().Get(fd)); err != nil {
+			return field.opts.Key, err
+		}
+	}
+	return p.checkSubFieldProp(field, cardPrefix, elem)
+}
+
+// checkSubFieldProp checks uniqueness, sequence and order for non-key fields
+// of a map value or list element. On error it returns the offending field name.
 //
 // # Performance improvement
 //
 //  1. parse sub fields metadata only once, and cache it for later use.
 //  2. cache the field's values in map to speed up checking.
-func (p *sheetParser) checkSubFieldProp(field *Field, cardPrefix string, newValue protoreflect.Value, merged bool) (string, error) {
+func (p *sheetParser) checkSubFieldProp(field *Field, cardPrefix string, newValue protoreflect.Value) (string, error) {
 	if field.fd.IsMap() {
 		if field.fd.MapValue().Kind() != protoreflect.MessageKind || xproto.IsUnionField(field.fd.MapValue()) {
 			// no need to check
@@ -793,17 +827,11 @@ func (p *sheetParser) checkSubFieldProp(field *Field, cardPrefix string, newValu
 			fd := md.Fields().Get(i)
 			subField := p.parseFieldDescriptor(fd).inheritParentFieldProp(field)
 			name := subField.opts.GetName()
-			prop := subField.opts.GetProp()
-			if fieldprop.RequireOrder(prop) {
-				info.orderFields[name] = &orderField{
-					fd:    subField.fd,
-					order: prop.GetOrder(),
-				}
-			}
 			if name == field.opts.GetKey() {
-				// Key uniqueness and sequence are checked separately before merging.
+				// Key properties are checked separately.
 				continue
 			}
+			prop := subField.opts.GetProp()
 			if fieldprop.RequireUnique(prop) {
 				info.uniqueFields[name] = &uniqueField{
 					fd:       subField.fd,
@@ -817,18 +845,14 @@ func (p *sheetParser) checkSubFieldProp(field *Field, cardPrefix string, newValu
 					sequence: prop.GetSequence(),
 				}
 			}
-		}
-		p.cards[cardPrefix] = info
-	}
-	if merged {
-		// Each row contributes a key, but the other fields belong to the same entry.
-		key := field.opts.GetKey()
-		if order := info.orderFields[key]; order != nil {
-			if err := order.check(newValue.Message()); err != nil {
-				return key, err
+			if fieldprop.RequireOrder(prop) {
+				info.orderFields[name] = &orderField{
+					fd:    subField.fd,
+					order: prop.GetOrder(),
+				}
 			}
 		}
-		return "", nil
+		p.cards[cardPrefix] = info
 	}
 	for name, field := range info.uniqueFields {
 		if field.optional && !newValue.Message().Has(field.fd) {
@@ -855,7 +879,7 @@ func (p *sheetParser) checkSubFieldProp(field *Field, cardPrefix string, newValu
 		field.valueCount++
 	}
 	for name, field := range info.orderFields {
-		if err := field.check(newValue.Message()); err != nil {
+		if err := field.check(newValue.Message().Get(field.fd)); err != nil {
 			return name, err
 		}
 	}
@@ -922,8 +946,8 @@ func (p *sheetParser) parseIncellList(field *Field, list protoreflect.List, card
 		}
 		// In addition to the key-based dedup above, validate sub-field
 		// props (unique / sequence / order) on the new element. For scalar or
-		// non-message lists, checkSubFieldProp early-returns and is a no-op.
-		_, err = p.checkSubFieldProp(field, cardPrefix, elemValue, false)
+		// non-message lists, checkListElement early-returns and is a no-op.
+		_, err = p.checkListElement(field, cardPrefix, elemValue)
 		if err != nil {
 			return err
 		}

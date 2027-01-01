@@ -198,7 +198,6 @@ func TestTableParser_verticalMapKeyOrder(t *testing.T) {
 		{"descending violation", tableaupb.Order_ORDER_DESC, []string{"1", "2"}, "A3"},
 		{"adjacent rows merge", tableaupb.Order_ORDER_ASC, []string{"1", "1"}, ""},
 		{"strict order", tableaupb.Order_ORDER_STRICTLY_ASC, []string{"1", "1"}, "A3"},
-		{"earlier key revisited", tableaupb.Order_ORDER_ASC, []string{"1", "2", "1"}, "A4"},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
 			p := newTableParserForTest()
@@ -219,6 +218,27 @@ func TestTableParser_verticalMapKeyOrder(t *testing.T) {
 			require.Equal(t, tt.wantCell, xerrors.Inspect(err).GetValue(xerrors.KeyDataCellPos))
 		})
 	}
+}
+
+func TestTableParser_rejectsOutOfOrderMerge(t *testing.T) {
+	p := newTableParserForTest()
+	shop := (&unittestpb.MallConf_Shop{}).ProtoReflect().Descriptor()
+	key := p.parseFieldDescriptor(shop.Fields().ByName("shop_id"))
+	key.opts.Prop = &tableaupb.FieldProp{Order: tableaupb.Order_ORDER_ASC}
+
+	sheet := book.NewTableSheet("MallConf", [][]string{
+		{"ShopID", "GoodsID", "Price"},
+		{"1", "10", "5"},
+		{"2", "20", "6"},
+		{"1", "99", "7"},
+	})
+	msg := &unittestpb.MallConf{}
+	err := p.Parse(msg, sheet)
+	require.ErrorIs(t, err, xerrors.ErrE2026)
+	require.Equal(t, "A4", xerrors.Inspect(err).GetValue(xerrors.KeyDataCellPos))
+	require.Contains(t, msg.ShopMap, uint32(1))
+	require.Contains(t, msg.ShopMap[1].GoodsMap, uint32(10))
+	require.NotContains(t, msg.ShopMap[1].GoodsMap, uint32(99))
 }
 
 func TestTableParser_horizontalMapKeyOrder(t *testing.T) {
@@ -268,9 +288,13 @@ func TestTableParser_verticalKeyedListOrder(t *testing.T) {
 		{"1", "1", "attack"},
 		{"1", "2", "defence"},
 	})
-	err := p.Parse(&unittestpb.SequenceKeyInVerticalKeyedList{}, sheet)
+	msg := &unittestpb.SequenceKeyInVerticalKeyedList{}
+	err := p.Parse(msg, sheet)
 	require.ErrorIs(t, err, xerrors.ErrE2026)
 	require.Equal(t, "A3", xerrors.Inspect(err).GetValue(xerrors.KeyDataCellPos))
+	require.Len(t, msg.ItemList, 1)
+	require.Contains(t, msg.ItemList[0].PropMap, int32(1))
+	require.NotContains(t, msg.ItemList[0].PropMap, int32(2))
 }
 
 func TestTableParser_parseVerticalMapWithEmptyKey(t *testing.T) {

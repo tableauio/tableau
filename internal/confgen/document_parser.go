@@ -191,6 +191,9 @@ func (p *documentParser) parseMapField(field *Field, msg protoreflect.Message, n
 					if err := p.checkMapKeySequence(field, reflectMap, keyData, true); err != nil {
 						return false, xerrors.WrapKV(err, node.DebugKV()...)
 					}
+					if err := p.checkMapKeyOrder(field, cardPrefix, newMapKey); err != nil {
+						return false, xerrors.WrapKV(err, elemNode.DebugKV()...)
+					}
 					newMapValue = reflectMap.Mutable(newMapKey)
 				} else {
 					// check map key sequence
@@ -208,12 +211,19 @@ func (p *documentParser) parseMapField(field *Field, msg protoreflect.Message, n
 					// key and value are both not present.
 					continue
 				}
-				if name, err := p.checkSubFieldProp(field, cardPrefix, newMapValue, newMapKeyExisted); err != nil {
-					dupNode := parseNode.FindChild(name)
-					if dupNode == nil {
-						dupNode = elemNode
+				if !newMapKeyExisted {
+					if err := p.checkMapKeyOrder(field, cardPrefix, newMapKey); err != nil {
+						return false, xerrors.WrapKV(err, elemNode.DebugKV()...)
 					}
-					return false, xerrors.WrapKV(err, dupNode.DebugKV()...)
+					// check map value's sub-field prop
+					dupName, err := p.checkSubFieldProp(field, cardPrefix, newMapValue)
+					if err != nil {
+						dupNode := parseNode.FindChild(dupName)
+						if dupNode == nil {
+							dupNode = elemNode
+						}
+						return false, xerrors.WrapKV(err, dupNode.DebugKV()...)
+					}
 				}
 				reflectMap.Set(newMapKey, newMapValue)
 			}
@@ -368,7 +378,7 @@ func (p *documentParser) parseListField(field *Field, msg protoreflect.Message, 
 			}
 			if elemPresent {
 				// check list elem's sub-field prop
-				_, err := p.checkSubFieldProp(field, cardPrefix, elemValue, false)
+				_, err := p.checkListElement(field, cardPrefix, elemValue)
 				if err != nil {
 					return false, xerrors.WrapKV(err, elemNode.DebugKV()...)
 				}

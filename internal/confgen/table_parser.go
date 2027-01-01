@@ -171,6 +171,9 @@ func (p *tableParser) parseVerticalMapField(field *Field, msg protoreflect.Messa
 		if err := p.checkMapKeySequence(field, reflectMap, cell.Data, true); err != nil {
 			return false, xerrors.WrapKV(err, r.CellDebugKV(keyColName)...)
 		}
+		if err := p.checkMapKeyOrder(field, cardPrefix, newMapKey); err != nil {
+			return false, xerrors.WrapKV(err, r.CellDebugKV(keyColName)...)
+		}
 		newMapValue = reflectMap.Mutable(newMapKey)
 	} else {
 		// check map key sequence
@@ -187,8 +190,15 @@ func (p *tableParser) parseVerticalMapField(field *Field, msg protoreflect.Messa
 		// key and value are both not present.
 		return false, nil
 	}
-	if name, err := p.checkSubFieldProp(field, cardPrefix, newMapValue, newMapKeyExisted); err != nil {
-		return false, xerrors.WrapKV(err, r.CellDebugKV(newPrefix+name)...)
+	if !newMapKeyExisted {
+		if err := p.checkMapKeyOrder(field, cardPrefix, newMapKey); err != nil {
+			return false, xerrors.WrapKV(err, r.CellDebugKV(keyColName)...)
+		}
+		// check map value's sub-field prop
+		dupName, err := p.checkSubFieldProp(field, cardPrefix, newMapValue)
+		if err != nil {
+			return false, xerrors.WrapKV(err, r.CellDebugKV(newPrefix+dupName)...)
+		}
 	}
 	reflectMap.Set(newMapKey, newMapValue)
 	return true, nil
@@ -218,10 +228,8 @@ func (p *tableParser) parseHorizontalMapField(field *Field, msg protoreflect.Mes
 	mapValue := msg.NewField(field.fd)
 	reflectMap := mapValue.Map()
 	// Without aggregation each row repeats the same map, so key order starts over.
-	if info := p.cards[cardPrefix]; info != nil && !field.opts.GetProp().GetAggregate() {
-		if key := info.orderFields[field.opts.Key]; key != nil {
-			key.currValue = protoreflect.Value{}
-		}
+	if !field.opts.GetProp().GetAggregate() {
+		delete(p.keyOrders, cardPrefix)
 	}
 	for i := 1; i <= size; i++ {
 		elemPrefix := newPrefix + strconv.Itoa(i)
@@ -258,6 +266,9 @@ func (p *tableParser) parseHorizontalMapField(field *Field, msg protoreflect.Mes
 			if err := p.checkMapKeySequence(field, reflectMap, cell.Data, true); err != nil {
 				return false, xerrors.WrapKV(err, r.CellDebugKV(keyColName)...)
 			}
+			if err := p.checkMapKeyOrder(field, cardPrefix, newMapKey); err != nil {
+				return false, xerrors.WrapKV(err, r.CellDebugKV(keyColName)...)
+			}
 			newMapValue = reflectMap.Mutable(newMapKey)
 		} else {
 			// check map key sequence
@@ -283,8 +294,15 @@ func (p *tableParser) parseHorizontalMapField(field *Field, msg protoreflect.Mes
 			checkRemainFlag = true
 			continue
 		}
-		if name, err := p.checkSubFieldProp(field, cardPrefix, newMapValue, newMapKeyExisted); err != nil {
-			return false, xerrors.WrapKV(err, r.CellDebugKV(elemPrefix+name)...)
+		if !newMapKeyExisted {
+			if err := p.checkMapKeyOrder(field, cardPrefix, newMapKey); err != nil {
+				return false, xerrors.WrapKV(err, r.CellDebugKV(keyColName)...)
+			}
+			// check map value's sub-field prop
+			dupName, err := p.checkSubFieldProp(field, cardPrefix, newMapValue)
+			if err != nil {
+				return false, xerrors.WrapKV(err, r.CellDebugKV(elemPrefix+dupName)...)
+			}
 		}
 		reflectMap.Set(newMapKey, newMapValue)
 	}
@@ -399,7 +417,6 @@ func (p *tableParser) parseVerticalListField(field *Field, msg protoreflect.Mess
 	// keeps rows that do not contribute an element allocation-free.
 	existingList := msg.Get(field.fd).List()
 	elemPresent := false
-	keyedListElemExisted := false
 	var elemValue protoreflect.Value
 	newPrefix := joinColumnName(prefix, field.opts.Name)
 	newCardPrefix := cardPrefix + "." + strconv.Itoa(existingList.Len())
@@ -420,6 +437,7 @@ func (p *tableParser) parseVerticalListField(field *Field, msg protoreflect.Mess
 		if err != nil {
 			return false, xerrors.WrapKV(err, r.CellDebugKV(keyColName)...)
 		}
+		keyedListElemExisted := false
 		for i := 0; i < existingList.Len(); i++ {
 			elemVal := existingList.Get(i)
 			if elemVal.Message().Get(fd).Equal(key) {
@@ -433,6 +451,9 @@ func (p *tableParser) parseVerticalListField(field *Field, msg protoreflect.Mess
 				return false, xerrors.WrapKV(err, r.CellDebugKV(keyColName)...)
 			}
 			if err := p.checkListKeySequence(field, existingList, cell.Data, true); err != nil {
+				return false, xerrors.WrapKV(err, r.CellDebugKV(keyColName)...)
+			}
+			if err := p.checkKeyOrder(fd, cardPrefix, key); err != nil {
 				return false, xerrors.WrapKV(err, r.CellDebugKV(keyColName)...)
 			}
 		} else {
@@ -469,14 +490,12 @@ func (p *tableParser) parseVerticalListField(field *Field, msg protoreflect.Mess
 			return false, xerrors.Wrapf(err, "failed to parse cross-cell struct list")
 		}
 	}
-	if elemPresent || keyedListElemExisted {
+	if elemPresent {
 		// check list elem's sub-field prop
-		subFieldOptName, err := p.checkSubFieldProp(field, cardPrefix, elemValue, keyedListElemExisted)
+		subFieldOptName, err := p.checkListElement(field, cardPrefix, elemValue)
 		if err != nil {
 			return false, xerrors.WrapKV(err, r.CellDebugKV(newPrefix+subFieldOptName)...)
 		}
-	}
-	if elemPresent {
 		msg.Mutable(field.fd).List().Append(elemValue)
 		present = true
 	}
@@ -556,7 +575,7 @@ func (p *tableParser) parseHorizontalListField(field *Field, msg protoreflect.Me
 			continue
 		}
 		// check list elem's sub-field prop
-		subFieldOptName, err := p.checkSubFieldProp(field, cardPrefix, elemValue, false)
+		subFieldOptName, err := p.checkListElement(field, cardPrefix, elemValue)
 		if err != nil {
 			return false, xerrors.WrapKV(err, r.CellDebugKV(elemPrefix+subFieldOptName)...)
 		}
