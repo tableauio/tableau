@@ -2,6 +2,7 @@ package confgen
 
 import (
 	"context"
+	"strconv"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -182,6 +183,118 @@ func TestTableParser_parseVerticalMapWithDuplicateKey(t *testing.T) {
 			}
 		})
 	}
+}
+
+func TestTableParser_verticalMapKeyOrder(t *testing.T) {
+	for _, tt := range []struct {
+		name     string
+		order    tableaupb.Order
+		keys     []string
+		wantCell string
+	}{
+		{"no order", tableaupb.Order_ORDER_NONE, []string{"2", "1"}, ""},
+		{"numeric order", tableaupb.Order_ORDER_ASC, []string{"2", "10"}, ""},
+		{"ascending violation", tableaupb.Order_ORDER_ASC, []string{"2", "1"}, "A3"},
+		{"descending violation", tableaupb.Order_ORDER_DESC, []string{"1", "2"}, "A3"},
+		{"adjacent rows merge", tableaupb.Order_ORDER_ASC, []string{"1", "1"}, ""},
+		{"strict order", tableaupb.Order_ORDER_STRICTLY_ASC, []string{"1", "1"}, "A3"},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			p := newTableParserForTest()
+			shop := (&unittestpb.MallConf_Shop{}).ProtoReflect().Descriptor()
+			key := p.parseFieldDescriptor(shop.Fields().ByName("shop_id"))
+			key.opts.Prop = &tableaupb.FieldProp{Order: tt.order}
+
+			rows := [][]string{{"ShopID", "GoodsID", "Price"}}
+			for i, id := range tt.keys {
+				rows = append(rows, []string{id, strconv.Itoa(i + 1), "10"})
+			}
+			err := p.Parse(&unittestpb.MallConf{}, book.NewTableSheet("MallConf", rows))
+			if tt.wantCell == "" {
+				require.NoError(t, err)
+				return
+			}
+			require.ErrorIs(t, err, xerrors.ErrE2026)
+			require.Equal(t, tt.wantCell, xerrors.Inspect(err).GetValue(xerrors.KeyDataCellPos))
+		})
+	}
+}
+
+func TestTableParser_rejectsOutOfOrderMerge(t *testing.T) {
+	p := newTableParserForTest()
+	shop := (&unittestpb.MallConf_Shop{}).ProtoReflect().Descriptor()
+	key := p.parseFieldDescriptor(shop.Fields().ByName("shop_id"))
+	key.opts.Prop = &tableaupb.FieldProp{Order: tableaupb.Order_ORDER_ASC}
+
+	sheet := book.NewTableSheet("MallConf", [][]string{
+		{"ShopID", "GoodsID", "Price"},
+		{"1", "10", "5"},
+		{"2", "20", "6"},
+		{"1", "99", "7"},
+	})
+	msg := &unittestpb.MallConf{}
+	err := p.Parse(msg, sheet)
+	require.ErrorIs(t, err, xerrors.ErrE2026)
+	require.Equal(t, "A4", xerrors.Inspect(err).GetValue(xerrors.KeyDataCellPos))
+	require.Contains(t, msg.ShopMap, uint32(1))
+	require.Contains(t, msg.ShopMap[1].GoodsMap, uint32(10))
+	require.NotContains(t, msg.ShopMap[1].GoodsMap, uint32(99))
+}
+
+func TestTableParser_horizontalMapKeyOrder(t *testing.T) {
+	for _, tt := range []struct {
+		name      string
+		aggregate bool
+		nextRow   []string
+		wantCell  string
+	}{
+		{"same map repeated", false, []string{"1", "3", "10", "4", "20"}, ""},
+		{"out of order in row", false, []string{"2", "2", "10", "1", "20"}, "D3"},
+		{"new parent", true, []string{"2", "1", "10", "2", "20"}, ""},
+		{"out of order across rows", true, []string{"1", "1", "10", "2", "20"}, "B3"},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			p := newTableParserForTest()
+			hero := (&unittestpb.HorizontalAggregateMap_Hero{}).ProtoReflect().Descriptor()
+			items := p.parseFieldDescriptor(hero.Fields().ByName("item_map"))
+			items.opts.Prop.Aggregate = tt.aggregate
+			key := p.parseFieldDescriptor(items.fd.MapValue().Message().Fields().ByName("id"))
+			key.opts.Prop = &tableaupb.FieldProp{Order: tableaupb.Order_ORDER_ASC}
+
+			sheet := book.NewTableSheet("HorizontalAggregateMap", [][]string{
+				{"HeroID", "Item1ID", "Item1Num", "Item2ID", "Item2Num"},
+				{"1", "3", "10", "4", "20"},
+				tt.nextRow,
+			})
+			err := p.Parse(&unittestpb.HorizontalAggregateMap{}, sheet)
+			if tt.wantCell == "" {
+				require.NoError(t, err)
+				return
+			}
+			require.ErrorIs(t, err, xerrors.ErrE2026)
+			require.Equal(t, tt.wantCell, xerrors.Inspect(err).GetValue(xerrors.KeyDataCellPos))
+		})
+	}
+}
+
+func TestTableParser_verticalKeyedListOrder(t *testing.T) {
+	p := newTableParserForTest()
+	item := (&unittestpb.SequenceKeyInVerticalKeyedList_Item{}).ProtoReflect().Descriptor()
+	key := p.parseFieldDescriptor(item.Fields().ByName("id"))
+	key.opts.Prop.Order = tableaupb.Order_ORDER_STRICTLY_ASC
+
+	sheet := book.NewTableSheet("SequenceKeyInVerticalKeyedList", [][]string{
+		{"ID", "PropID", "PropName"},
+		{"1", "1", "attack"},
+		{"1", "2", "defence"},
+	})
+	msg := &unittestpb.SequenceKeyInVerticalKeyedList{}
+	err := p.Parse(msg, sheet)
+	require.ErrorIs(t, err, xerrors.ErrE2026)
+	require.Equal(t, "A3", xerrors.Inspect(err).GetValue(xerrors.KeyDataCellPos))
+	require.Len(t, msg.ItemList, 1)
+	require.Contains(t, msg.ItemList[0].PropMap, int32(1))
+	require.NotContains(t, msg.ItemList[0].PropMap, int32(2))
 }
 
 func TestTableParser_parseVerticalMapWithEmptyKey(t *testing.T) {
